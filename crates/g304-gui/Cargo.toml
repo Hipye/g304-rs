@@ -1,0 +1,16 @@
+[package]
+name = "g304-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "g304 — G304 configurator GUI (gpui-kit)"
+
+[[bin]]
+name = "g304gui"
+path = "src/main.rs"
+
+[dependencies]
+g304-core = { path = "../g304-core" }
+gpui-kit = "0.13"
+futures = "0.3"
+serde_json = { version = "1", features = ["preserve_order"] }

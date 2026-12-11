@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/g304-core", "crates/g304ctl"]
+members = ["crates/g304-core", "crates/g304ctl", "crates/g304-gui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,3 +9,7 @@ license = "MIT"
 
 [profile.dev]
 opt-level = 1
+
+[patch.crates-io]
+gpui-pre-macros = { path = "vendored/gpui-pre-macros" }
+gpui-pre = { path = "vendored/gpui-pre" }
