@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["crates/g304-core", "crates/g304ctl"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[profile.dev]
+opt-level = 1

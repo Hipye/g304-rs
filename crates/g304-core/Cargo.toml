@@ -1,0 +1,10 @@
+[package]
+name = "g304-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "G304/G305/G102 HID++ protocol library (transport + onboard profiles + buttons + macros + LED)"
+
+[dependencies]
+hidapi = "2"
+thiserror = "2"

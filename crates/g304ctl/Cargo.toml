@@ -1,0 +1,16 @@
+[package]
+name = "g304ctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "g304 — standalone G304 HID++ configurator"
+
+[[bin]]
+name = "g304"
+path = "src/main.rs"
+
+[dependencies]
+g304-core = { path = "../g304-core" }
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
