@@ -1,7 +1,8 @@
 //! Per-tab views. State lives in [`App`]; every device mutation is a plain
 //! [`Cmd`] sent to the worker thread — views never touch HID directly.
 
-use g304_core::BUTTON_INDEX_NAMES;
+/// Chinese names of the six physical buttons, in CLI order.
+const BUTTON_NAMES_ZH: [&str; 6] = ["左键", "右键", "中键", "后退", "前进", "DPI"];
 use gpui_kit::component::button::{Button, ButtonVariants, Toggle, ToggleGroup};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::radio::Radio;
@@ -59,7 +60,7 @@ fn waiting(app: &App) -> AnyElement {
                     .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(RED))
-                    .child("Device not reachable"),
+                    .child("无法连接设备"),
             )
             .child(
                 div()
@@ -68,11 +69,11 @@ fn waiting(app: &App) -> AnyElement {
                     .child(err.clone()),
             )
             .child(hint(
-                "Check that the G304 is powered on and its receiver is plugged in. Close Logitech G HUB (LCore.exe) — it can hold the HID++ interface.",
+                "请确认 G304 已开机、接收器已插好；若运行了 Logitech G HUB（LCore.exe）请退出——它会独占 HID++ 接口。",
             ))
             .child(
                 Button::new("retry-open")
-                    .label("Try again")
+                    .label("重试")
                     .primary()
                     .on_click(move |_, _, _| {
                         let _ = tx.send(Cmd::Reconnect);
@@ -85,7 +86,7 @@ fn waiting(app: &App) -> AnyElement {
         .p_4()
         .text_sm()
         .text_color(rgb(MUTED))
-        .child("Reading device state…")
+        .child("正在读取设备状态…")
         .into_any_element()
 }
 
@@ -104,7 +105,7 @@ pub fn status(app: &App, _cx: &mut Context<App>) -> AnyElement {
         .unwrap_or_else(|| "—".into());
     let active_dpi = snap
         .active_dpi
-        .map(|i| format!("slot {i} (0-based)"))
+        .map(|i| format!("档位 {i}（从 0 开始）"))
         .unwrap_or_else(|| "—".into());
 
     div()
@@ -114,50 +115,50 @@ pub fn status(app: &App, _cx: &mut Context<App>) -> AnyElement {
         .child(
             card()
                 .w(px(430.))
-                .child(section_title("Device"))
-                .child(kv("HID++ protocol", protocol))
+                .child(section_title("设备"))
+                .child(kv("HID++ 协议", protocol))
                 .child(kv(
-                    "Battery",
-                    format!("{level}% (next {next}%) status={battery_status}"),
+                    "电量",
+                    format!("{level}%（下次 {next}%）状态={battery_status}"),
                 ))
                 .child(kv(
-                    "Mode",
+                    "模式",
                     match snap.mode {
-                        1 => "onboard (1)".to_string(),
-                        0 => "host (0)".to_string(),
+                        1 => "板载 (1)".to_string(),
+                        0 => "主机 (0)".to_string(),
                         other => format!("{other}"),
                     },
                 ))
-                .child(kv("Current profile", format!("{}", snap.profile_index)))
-                .child(kv("Active DPI", active_dpi)),
+                .child(kv("当前配置", format!("{}", snap.profile_index)))
+                .child(kv("当前 DPI", active_dpi)),
         )
         .child(
             card()
                 .flex_1()
-                .child(section_title("Onboard memory (0x8100)"))
+                .child(section_title("板载内存 (0x8100)"))
                 .child(kv(
-                    "Memory model",
+                    "内存模型",
                     format!(
                         "memory={} profile={} macro_slot={}",
                         snap.info.memory, snap.info.profile, snap.info.macro_slot
                     ),
                 ))
                 .child(kv(
-                    "Layout",
+                    "布局",
                     format!(
-                        "{} profile(s), {} buttons, {} sectors × {} B",
+                        "{} 个配置、{} 个按键、{} 个扇区 × {} 字节",
                         snap.info.count, snap.info.buttons, snap.info.sectors, snap.info.size
                     ),
                 ))
                 .child(kv(
-                    "Feature flags",
+                    "特性标志",
                     format!(
                         "oob={} shift={} gbuttons={}",
                         snap.info.oob, snap.info.shift, snap.info.gbuttons
                     ),
                 ))
                 .child(hint(
-                    "Refresh re-reads the device. Reconnect drops and reopens the HID++ handle.",
+                    "刷新会重新读取设备；重连会释放并重新打开 HID++ 句柄。",
                 )),
         )
         .into_any_element()
@@ -185,13 +186,13 @@ pub fn dpi(app: &App, cx: &mut Context<App>) -> AnyElement {
         .border_color(rgb(BORDER))
         .text_xs()
         .text_color(rgb(MUTED))
-        .child(div().w(px(64.)).child("SLOT"))
+        .child(div().w(px(64.)).child("档位"))
         .child(div().w(px(96.)).child("DPI"))
-        .child(div().w(px(88.)).child("ADJUST"))
-        .child(div().w(px(64.)).child("ACTIVE"))
-        .child(div().w(px(72.)).child("DEFAULT"))
-        .child(div().w(px(64.)).child("SHIFT"))
-        .child(div().flex_1().child("DPI VALUE (STORED)"));
+        .child(div().w(px(88.)).child("调整"))
+        .child(div().w(px(64.)).child("当前"))
+        .child(div().w(px(72.)).child("默认"))
+        .child(div().w(px(64.)).child("切换"))
+        .child(div().flex_1().child("DPI 值（已存储）"));
 
     let mut rows = div().flex().flex_col().child(header);
     for slot in 0..5usize {
@@ -247,7 +248,7 @@ pub fn dpi(app: &App, cx: &mut Context<App>) -> AnyElement {
             .child(
                 div().w(px(64.)).child(
                     Button::new(format!("dpi-use-{slot}"))
-                        .label(if active == Some(slot as u8) { "active" } else { "use" })
+                        .label(if active == Some(slot as u8) { "当前" } else { "启用" })
                         .compact()
                         .outline()
                         .disabled(active == Some(slot as u8))
@@ -260,7 +261,7 @@ pub fn dpi(app: &App, cx: &mut Context<App>) -> AnyElement {
                 div().w(px(72.)).child(
                     Radio::new(format!("dpi-default-{slot}"))
                         .checked(default as usize == slot)
-                        .label("default")
+                        .label("默认")
                         .on_click(move |checked: &bool, _, _| {
                             if *checked {
                                 let _ = tx_default.send(Cmd::SetDpiDefault(slot as u8));
@@ -272,7 +273,7 @@ pub fn dpi(app: &App, cx: &mut Context<App>) -> AnyElement {
                 div().w(px(64.)).child(
                     Radio::new(format!("dpi-shift-{slot}"))
                         .checked(shift as usize == slot)
-                        .label("shift")
+                        .label("切换")
                         .on_click(move |checked: &bool, _, _| {
                             if *checked {
                                 let _ = tx_shift.send(Cmd::SetDpiShift(slot as u8));
@@ -295,7 +296,7 @@ pub fn dpi(app: &App, cx: &mut Context<App>) -> AnyElement {
     let dirty = app.dpi_dirty;
 
     card()
-        .child(section_title("DPI slots (profile 1)"))
+        .child(section_title("DPI 档位（配置 1）"))
         .child(rows)
         .child(
             div()
@@ -305,7 +306,7 @@ pub fn dpi(app: &App, cx: &mut Context<App>) -> AnyElement {
                 .pt_2()
                 .child(
                     Button::new("dpi-apply")
-                        .label("Apply DPI list")
+                        .label("应用 DPI 列表")
                         .primary()
                         .disabled(!dirty)
                         .on_click(move |_, _, _| {
@@ -314,7 +315,7 @@ pub fn dpi(app: &App, cx: &mut Context<App>) -> AnyElement {
                 )
                 .child(
                     Button::new("dpi-reset")
-                        .label("Reset")
+                        .label("重置")
                         .outline()
                         .disabled(!dirty)
                         .on_click(cx.listener(|app: &mut App, _: &ClickEvent, _window, cx| {
@@ -323,7 +324,7 @@ pub fn dpi(app: &App, cx: &mut Context<App>) -> AnyElement {
                         })),
                 )
                 .child(hint(
-                    "Step 50 DPI, range 100–12000. “default”/“shift” pick the slots used by the DPI button.",
+                    "步进 50 DPI，范围 100–12000。“默认”/“切换”选择 DPI 按键使用的档位。",
                 )),
         )
         .into_any_element()
@@ -351,7 +352,7 @@ pub fn rate(app: &App, _cx: &mut Context<App>) -> AnyElement {
         .collect();
 
     card()
-        .child(section_title("Report rate"))
+        .child(section_title("回报率"))
         .child(
             div()
                 .flex()
@@ -372,11 +373,11 @@ pub fn rate(app: &App, _cx: &mut Context<App>) -> AnyElement {
                     div()
                         .text_sm()
                         .text_color(rgb(MUTED))
-                        .child(format!("current: {current_ms} ms = {} Hz", snap.rate_hz())),
+                        .child(format!("当前：{current_ms} ms = {} Hz", snap.rate_hz())),
                 ),
         )
         .child(hint(
-            "This is profile byte 0: the poll interval in milliseconds (8 = 125 Hz, 1 = 1000 Hz).",
+            "对应配置第 0 字节：轮询间隔（毫秒，8 = 125 Hz，1 = 1000 Hz）。",
         ))
         .into_any_element()
 }
@@ -396,7 +397,7 @@ pub fn buttons(app: &App, _cx: &mut Context<App>) -> AnyElement {
         let raw = &snap.buttons[idx];
         let matched = binding_option_index(&app.binding_options, raw);
         let current_label = snap.button_label(idx);
-        let name = BUTTON_INDEX_NAMES.get(idx).copied().unwrap_or("?");
+        let name = BUTTON_NAMES_ZH.get(idx).copied().unwrap_or("?");
         let options = app.binding_options.clone();
         let tx_row = tx.clone();
         let raw = *raw;
@@ -445,10 +446,10 @@ pub fn buttons(app: &App, _cx: &mut Context<App>) -> AnyElement {
     }
 
     card()
-        .child(section_title("Button bindings (profile 1)"))
+        .child(section_title("按键绑定（配置 1）"))
         .child(rows)
         .child(hint(
-            "Changes are written immediately. “raw” is the 4-byte encoding stored at offset 32+4·i.",
+            "改动会立即写入。“raw”是偏移 32+4·i 处的 4 字节编码。",
         ))
         .into_any_element()
 }
@@ -462,7 +463,7 @@ pub fn led(app: &App, _cx: &mut Context<App>) -> AnyElement {
     let tx3 = tx.clone();
 
     card()
-        .child(section_title("Indicator LED"))
+        .child(section_title("指示灯 LED"))
         .child(
             div()
                 .flex()
@@ -470,7 +471,7 @@ pub fn led(app: &App, _cx: &mut Context<App>) -> AnyElement {
                 .gap_2()
                 .child(
                     Button::new("led-blink")
-                        .label("Blink once")
+                        .label("闪烁一次")
                         .outline()
                         .disabled(app.snap.is_none())
                         .on_click(move |_, _, _| {
@@ -482,7 +483,7 @@ pub fn led(app: &App, _cx: &mut Context<App>) -> AnyElement {
                 )
                 .child(
                     Button::new("led-blink-persist")
-                        .label("Blink (persist)")
+                        .label("闪烁（持久）")
                         .outline()
                         .disabled(app.snap.is_none())
                         .on_click(move |_, _, _| {
@@ -494,7 +495,7 @@ pub fn led(app: &App, _cx: &mut Context<App>) -> AnyElement {
                 )
                 .child(
                     Button::new("led-steady")
-                        .label("Steady on")
+                        .label("常亮")
                         .outline()
                         .disabled(app.snap.is_none())
                         .on_click(move |_, _, _| {
@@ -506,7 +507,7 @@ pub fn led(app: &App, _cx: &mut Context<App>) -> AnyElement {
                 ),
         )
         .child(hint(
-            "Feature 0x8070 fn 5. effect 1 = steady, 2 = blink; persist keeps the effect enabled.",
+            "特性 0x8070 功能 5：效果 1 = 常亮，2 = 闪烁；持久会把效果写入 NVRAM。",
         ))
         .into_any_element()
 }
@@ -530,20 +531,20 @@ pub fn macros(app: &App, cx: &mut Context<App>) -> AnyElement {
     let target_toggles: Vec<Toggle> = (0..snap.buttons.len())
         .map(|i| {
             Toggle::new(format!("macro-target-{i}"))
-                .label(BUTTON_INDEX_NAMES.get(i).copied().unwrap_or("?"))
+                .label(BUTTON_NAMES_ZH.get(i).copied().unwrap_or("?"))
                 .checked(i == target)
         })
         .collect();
 
     card()
-        .child(section_title("Macro (sector 2, profile 1)"))
+        .child(section_title("宏（扇区 2，配置 1）"))
         .child(
             div()
                 .text_sm()
                 .child(if empty {
-                    "no macro stored (sector is all 0xFF)".to_string()
+                    "未存储宏（扇区全为 0xFF）".to_string()
                 } else {
-                    format!("steps: {steps}")
+                    format!("步骤：{steps}")
                 }),
         )
         .child(
@@ -567,7 +568,7 @@ pub fn macros(app: &App, cx: &mut Context<App>) -> AnyElement {
                         .w(px(120.))
                         .text_sm()
                         .text_color(rgb(MUTED))
-                        .child("Bind preset to"),
+                        .child("绑定到按键"),
                 )
                 .child(
                     ToggleGroup::new("macro-target-group")
@@ -585,7 +586,7 @@ pub fn macros(app: &App, cx: &mut Context<App>) -> AnyElement {
                 )
                 .child(
                     Button::new("macro-preset-btn")
-                        .label("Choose a preset macro")
+                        .label("选择预设宏")
                         .outline()
                         .dropdown_menu(move |menu, _window, _cx| {
                             let mut menu = menu;
@@ -614,7 +615,7 @@ pub fn macros(app: &App, cx: &mut Context<App>) -> AnyElement {
                 .gap_2()
                 .child(
                     Button::new("macro-play")
-                        .label("Play")
+                        .label("播放")
                         .primary()
                         .disabled(empty)
                         .on_click(move |_, _, _| {
@@ -623,7 +624,7 @@ pub fn macros(app: &App, cx: &mut Context<App>) -> AnyElement {
                 )
                 .child(
                     Button::new("macro-stop")
-                        .label("Stop")
+                        .label("停止")
                         .outline()
                         .on_click(move |_, _, _| {
                             let _ = tx_stop.send(Cmd::MacroStop);
@@ -632,9 +633,9 @@ pub fn macros(app: &App, cx: &mut Context<App>) -> AnyElement {
                 .child(
                     Button::new("macro-clear")
                         .label(if app.armed == Some("macro-clear") {
-                            "Confirm clear (click again)"
+                            "再次点击确认清除"
                         } else {
-                            "Clear sector"
+                            "清除扇区"
                         })
                         .danger()
                         .on_click(cx.listener(|app: &mut App, _: &ClickEvent, _window, cx| {
@@ -649,7 +650,7 @@ pub fn macros(app: &App, cx: &mut Context<App>) -> AnyElement {
                 ),
         )
         .child(hint(
-            "Presets overwrite the whole macro sector and point the chosen button at it, exactly like the CLI's “macro set”. First 96 bytes are shown above.",
+            "预设会覆盖整个宏扇区，并把所选按键指向它（与 CLI 的 “macro set” 完全一致）。上方显示前 96 字节。",
         ))
         .into_any_element()
 }
@@ -662,22 +663,22 @@ pub fn backup(app: &App, cx: &mut Context<App>) -> AnyElement {
     let path = device::backup_path();
     let exists = path.exists();
     let layout = match &app.snap {
-        Some(s) => format!("{} sectors × {} B", s.info.sectors, s.info.size),
-        None => "— (device not read yet)".to_string(),
+        Some(s) => format!("{} 个扇区 × {} 字节", s.info.sectors, s.info.size),
+        None => "—（尚未读取设备）".to_string(),
     };
 
     card()
-        .child(section_title("Backup & restore"))
-        .child(kv("File", path.display().to_string()))
+        .child(section_title("备份与恢复"))
+        .child(kv("文件", path.display().to_string()))
         .child(kv(
-            "Status",
+            "状态",
             if exists {
-                "present".to_string()
+                "已存在".to_string()
             } else {
-                "not created yet".to_string()
+                "尚未创建".to_string()
             },
         ))
-        .child(kv("Device layout", layout))
+        .child(kv("设备布局", layout))
         .child(
             div()
                 .flex()
@@ -686,7 +687,7 @@ pub fn backup(app: &App, cx: &mut Context<App>) -> AnyElement {
                 .pt_2()
                 .child(
                     Button::new("backup-write")
-                        .label("Backup now")
+                        .label("立即备份")
                         .primary()
                         .disabled(app.snap.is_none())
                         .on_click(move |_, _, _| {
@@ -696,9 +697,9 @@ pub fn backup(app: &App, cx: &mut Context<App>) -> AnyElement {
                 .child(
                     Button::new("backup-restore")
                         .label(if app.armed == Some("restore") {
-                            "Confirm restore (click again)"
+                            "再次点击确认恢复"
                         } else {
-                            "Restore from file"
+                            "从文件恢复"
                         })
                         .danger()
                         .disabled(!exists)
@@ -714,9 +715,9 @@ pub fn backup(app: &App, cx: &mut Context<App>) -> AnyElement {
                 ),
         )
         .child(hint(if exists {
-            "backup.json sits next to this executable and is byte-compatible with the CLI's backup format."
+            "backup.json 与本程序同目录，与 CLI 的备份格式逐字节兼容。"
         } else {
-            "Restore stays disabled until a backup.json exists — click “Backup now” first."
+            "backup.json 不存在时无法恢复——请先点“立即备份”。"
         }))
         .into_any_element()
 }

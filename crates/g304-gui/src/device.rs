@@ -142,7 +142,7 @@ impl Snapshot {
     pub fn button_label(&self, idx: usize) -> String {
         self.buttons
             .get(idx)
-            .map(|b| decode_button(b))
+            .map(binding_label)
             .unwrap_or_else(|| "?".to_string())
     }
 }
@@ -166,7 +166,7 @@ fn send(tx: &UnboundedSender<Evt>, evt: Evt) {
 fn worker_main(rx: Receiver<Cmd>, tx: UnboundedSender<Evt>) {
     let mut g: Option<G304> = None;
     send(&tx, Evt::Status(Status::Connecting));
-    send(&tx, Evt::Log("opening G304 on the receiver's HID++ interface...".into()));
+    send(&tx, Evt::Log("正在通过接收器的 HID++ 接口打开 G304……".into()));
 
     while let Ok(cmd) = rx.recv() {
         if matches!(cmd, Cmd::Reconnect) {
@@ -189,7 +189,7 @@ fn open(tx: &UnboundedSender<Evt>) -> Result<G304, String> {
             send(
                 tx,
                 Evt::Log(format!(
-                    "connected: {} profile(s), {} button(s), {} sector(s) x {} B",
+                    "已连接：{} 个配置、{} 个按键、{} 个扇区 × {} 字节",
                     g.info.count, g.info.buttons, g.info.sectors, g.info.size
                 )),
             );
@@ -199,7 +199,7 @@ fn open(tx: &UnboundedSender<Evt>) -> Result<G304, String> {
             let msg = e.to_string();
             send(tx, Evt::Status(Status::Failed(msg.clone())));
             Err(format!(
-                "{msg} (is the receiver plugged in, and is G HUB closed?)"
+                "{msg}（接收器插好了吗？G HUB 是否已退出？）"
             ))
         }
     }
@@ -249,7 +249,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             let new = Device::set_rate_ms(&data, ms);
             dev.write_profile(&new, 1).map_err(|e| e.to_string())?;
             let snap = snapshot(dev)?;
-            send(tx, Evt::Log(format!("report rate -> {} Hz", snap.rate_hz())));
+            send(tx, Evt::Log(format!("回报率 → {} Hz", snap.rate_hz())));
             send(tx, Evt::Snapshot(snap));
             Ok(())
         }
@@ -258,7 +258,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             let new = Device::set_dpi_list(&data, &values);
             dev.write_profile(&new, 1).map_err(|e| e.to_string())?;
             let snap = snapshot(dev)?;
-            send(tx, Evt::Log(format!("DPI list -> {:?}", snap.dpi_list)));
+            send(tx, Evt::Log(format!("DPI 列表 → {:?}", snap.dpi_list)));
             send(tx, Evt::Snapshot(snap));
             Ok(())
         }
@@ -267,7 +267,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             data[1] = idx;
             dev.write_profile(&data, 1).map_err(|e| e.to_string())?;
             let snap = snapshot(dev)?;
-            send(tx, Evt::Log(format!("default DPI slot -> {idx}")));
+            send(tx, Evt::Log(format!("默认 DPI 档位 → {idx}")));
             send(tx, Evt::Snapshot(snap));
             Ok(())
         }
@@ -276,14 +276,14 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             data[2] = idx;
             dev.write_profile(&data, 1).map_err(|e| e.to_string())?;
             let snap = snapshot(dev)?;
-            send(tx, Evt::Log(format!("shift DPI slot -> {idx}")));
+            send(tx, Evt::Log(format!("切换 DPI 档位 → {idx}")));
             send(tx, Evt::Snapshot(snap));
             Ok(())
         }
         Cmd::SetDpiSlot(slot) => {
             let active = dev.d.set_active_resolution(slot).map_err(|e| e.to_string())?;
             let snap = snapshot(dev)?;
-            send(tx, Evt::Log(format!("active DPI slot -> {active} (0-based)")));
+            send(tx, Evt::Log(format!("当前 DPI 档位 → {active}（从 0 开始）")));
             send(tx, Evt::Snapshot(snap));
             Ok(())
         }
@@ -296,7 +296,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             send(
                 tx,
                 Evt::Log(format!(
-                    "button {idx} -> {}",
+                    "按键 {idx} → {}",
                     snap.button_label(idx)
                 )),
             );
@@ -313,8 +313,8 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             send(
                 tx,
                 Evt::Log(format!(
-                    "LED {}: effect={eff} persist={persist} -> {}",
-                    if blink { "blink" } else { "on" },
+                    "指示灯 {}：效果={eff} 持久={persist} → {}",
+                    if blink { "闪烁" } else { "常亮" },
                     hex(&resp[..resp.len().min(4)])
                 )),
             );
@@ -325,7 +325,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             dev.d
                 .write_sector(MACRO_SECTOR, &vec![0xFF; size])
                 .map_err(|e| e.to_string())?;
-            send(tx, Evt::Log(format!("macro sector {MACRO_SECTOR} cleared")));
+            send(tx, Evt::Log(format!("宏扇区 {MACRO_SECTOR} 已清除")));
             let snap = snapshot(dev)?;
             send(tx, Evt::Snapshot(snap));
             Ok(())
@@ -334,7 +334,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             dev.d
                 .execute_macro(MACRO_SECTOR, 0)
                 .map_err(|e| e.to_string())?;
-            send(tx, Evt::Log("macro executed from offset 0".into()));
+            send(tx, Evt::Log("已从偏移 0 执行宏".into()));
             Ok(())
         }
         Cmd::MacroStop => {
@@ -342,7 +342,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             dev.d
                 .execute_macro(MACRO_SECTOR, size.saturating_sub(16) as u16)
                 .map_err(|e| e.to_string())?;
-            send(tx, Evt::Log("macro engine stopped".into()));
+            send(tx, Evt::Log("宏引擎已停止".into()));
             Ok(())
         }
         Cmd::MacroSet { index, steps } => {
@@ -351,7 +351,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             let rec = g304_core::encode_macro(&refs).map_err(|e| e.to_string())?;
             if rec.len() > size - 16 {
                 return Err(format!(
-                    "macro too long ({} bytes, max {})",
+                    "宏过长（{} 字节，上限 {}）",
                     rec.len(),
                     size - 16
                 ));
@@ -368,7 +368,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             send(
                 tx,
                 Evt::Log(format!(
-                    "macro written ({} bytes) to sector {MACRO_SECTOR}; button {index} now executes it",
+                    "宏已写入扇区 {MACRO_SECTOR}（{} 字节）；按键 {index} 现在执行它",
                     rec.len()
                 )),
             );
@@ -382,7 +382,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             send(
                 tx,
                 Evt::Log(format!(
-                    "backup written to {} ({count} sectors)",
+                    "备份已写入 {}（{count} 个扇区）",
                     path.display()
                 )),
             );
@@ -394,7 +394,7 @@ fn execute(dev: &mut G304, cmd: Cmd, tx: &UnboundedSender<Evt>) -> Result<(), St
             send(
                 tx,
                 Evt::Log(format!(
-                    "restored {count} sector(s) from {}",
+                    "已从 {} 恢复 {count} 个扇区",
                     path.display()
                 )),
             );
@@ -463,7 +463,7 @@ fn write_backup(dev: &mut G304, path: &PathBuf) -> Result<usize, String> {
     let mode = dev.d.get_mode().map_err(|e| e.to_string())?;
     let profile = dev.d.get_current_profile().map_err(|e| e.to_string())?;
     let text = render_backup(&dev.info, mode, profile, &sectors);
-    fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    fs::write(path, text).map_err(|e| format!("无法写入 {}：{e}", path.display()))?;
     Ok(sectors.len())
 }
 
@@ -510,14 +510,14 @@ fn read_backup(
     tx: &UnboundedSender<Evt>,
 ) -> Result<usize, String> {
     if !path.exists() {
-        return Err(format!("no backup at {}", path.display()));
+        return Err(format!("未找到备份：{}", path.display()));
     }
     let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let b: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let sectors = b
         .get("sectors")
         .and_then(|v| v.as_object())
-        .ok_or("backup has no sectors")?;
+        .ok_or("备份文件缺少 sectors 字段")?;
     let mut entries: Vec<(u16, String)> = sectors
         .iter()
         .filter_map(|(k, v)| {
@@ -533,13 +533,13 @@ fn read_backup(
         // Same rule as the CLI: unprogrammed sectors are all 0xFF and are
         // skipped, because writing them back is a no-op at best.
         if data.iter().all(|&b| b == 0xFF) {
-            send(tx, Evt::Log(format!("sector {sec}: skipped (empty)")));
+            send(tx, Evt::Log(format!("扇区 {sec}：已跳过（空）")));
             continue;
         }
         match dev.d.write_sector(*sec, &data) {
             Ok(()) => {
                 restored += 1;
-                send(tx, Evt::Log(format!("sector {sec}: restored")));
+                send(tx, Evt::Log(format!("扇区 {sec}：已恢复")));
             }
             Err(e) => send(tx, Evt::Log(format!("sector {sec}: <{e}>"))),
         }
@@ -549,17 +549,17 @@ fn read_backup(
 
 fn hex_decode(s: &str) -> Result<Vec<u8>, String> {
     if !s.len().is_multiple_of(2) {
-        return Err("odd-length hex string".to_string());
+        return Err("十六进制字符串长度为奇数".to_string());
     }
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(s.len() / 2);
     for i in (0..bytes.len()).step_by(2) {
         let hi = (bytes[i] as char)
             .to_digit(16)
-            .ok_or_else(|| "bad hex digit".to_string())? as u8;
+            .ok_or_else(|| "十六进制字符无效".to_string())? as u8;
         let lo = (bytes[i + 1] as char)
             .to_digit(16)
-            .ok_or_else(|| "bad hex digit".to_string())? as u8;
+            .ok_or_else(|| "十六进制字符无效".to_string())? as u8;
         out.push((hi << 4) | lo);
     }
     Ok(out)
@@ -570,56 +570,56 @@ fn hex_decode(s: &str) -> Result<Vec<u8>, String> {
 
 /// `(label, CLI spec)` pairs offered by the button-binding picker.
 pub fn binding_options() -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = vec![("None".into(), "none".into())];
+    let mut out: Vec<(String, String)> = vec![("无".into(), "none".into())];
     for (label, spec) in [
-        ("Left click", "key:left"),
-        ("Right click", "key:right"),
-        ("Middle click", "key:middle"),
-        ("Back", "key:back"),
-        ("Forward", "key:forward"),
-        ("Task view", "key:task"),
+        ("左键", "key:left"),
+        ("右键", "key:right"),
+        ("中键", "key:middle"),
+        ("后退", "key:back"),
+        ("前进", "key:forward"),
+        ("任务视图", "key:task"),
     ] {
         out.push((label.into(), spec.into()));
     }
     for (label, spec) in [
-        ("Cycle DPI", "func:cycle_dpi"),
-        ("Next DPI", "func:next_dpi"),
-        ("Previous DPI", "func:prev_dpi"),
-        ("Shift DPI", "func:shift_dpi"),
-        ("Default DPI", "func:default_dpi"),
-        ("Battery status", "func:battery"),
-        ("Cycle profile", "func:cycle_profile"),
-        ("Previous profile", "func:prev_profile"),
-        ("Mode switch", "func:mode_switch"),
+        ("循环 DPI", "func:cycle_dpi"),
+        ("下一档 DPI", "func:next_dpi"),
+        ("上一档 DPI", "func:prev_dpi"),
+        ("切换 DPI", "func:shift_dpi"),
+        ("默认 DPI", "func:default_dpi"),
+        ("电池状态", "func:battery"),
+        ("循环配置", "func:cycle_profile"),
+        ("上一配置", "func:prev_profile"),
+        ("模式切换", "func:mode_switch"),
         ("G-Shift", "func:g_shift"),
-        ("Scroll up", "func:scroll_up"),
-        ("Scroll down", "func:scroll_down"),
-        ("Tilt left", "func:tilt_left"),
-        ("Tilt right", "func:tilt_right"),
+        ("向上滚动", "func:scroll_up"),
+        ("向下滚动", "func:scroll_down"),
+        ("左倾", "func:tilt_left"),
+        ("右倾", "func:tilt_right"),
     ] {
         out.push((label.into(), spec.into()));
     }
     for (label, spec) in [
-        ("Volume up", "consumer:vol_up"),
-        ("Volume down", "consumer:vol_down"),
-        ("Mute", "consumer:mute"),
-        ("Play / pause", "consumer:play_pause"),
-        ("Next track", "consumer:next"),
-        ("Previous track", "consumer:prev"),
-        ("Calculator", "consumer:calculator"),
-        ("Browser home", "consumer:home"),
+        ("音量+", "consumer:vol_up"),
+        ("音量−", "consumer:vol_down"),
+        ("静音", "consumer:mute"),
+        ("播放/暂停", "consumer:play_pause"),
+        ("下一曲", "consumer:next"),
+        ("上一曲", "consumer:prev"),
+        ("计算器", "consumer:calculator"),
+        ("浏览器主页", "consumer:home"),
     ] {
         out.push((label.into(), spec.into()));
     }
     for (label, spec) in [
-        ("Copy (Ctrl+C)", "combo:ctrl+c"),
-        ("Paste (Ctrl+V)", "combo:ctrl+v"),
-        ("Cut (Ctrl+X)", "combo:ctrl+x"),
-        ("Undo (Ctrl+Z)", "combo:ctrl+z"),
-        ("Redo (Ctrl+Y)", "combo:ctrl+y"),
-        ("Select all (Ctrl+A)", "combo:ctrl+a"),
-        ("Save (Ctrl+S)", "combo:ctrl+s"),
-        ("Find (Ctrl+F)", "combo:ctrl+f"),
+        ("复制 (Ctrl+C)", "combo:ctrl+c"),
+        ("粘贴 (Ctrl+V)", "combo:ctrl+v"),
+        ("剪切 (Ctrl+X)", "combo:ctrl+x"),
+        ("撤销 (Ctrl+Z)", "combo:ctrl+z"),
+        ("重做 (Ctrl+Y)", "combo:ctrl+y"),
+        ("全选 (Ctrl+A)", "combo:ctrl+a"),
+        ("保存 (Ctrl+S)", "combo:ctrl+s"),
+        ("查找 (Ctrl+F)", "combo:ctrl+f"),
         ("Alt+Tab", "combo:alt+tab"),
         ("Alt+F4", "combo:alt+f4"),
         ("Ctrl+Shift+Esc", "combo:ctrl+shift+escape"),
@@ -633,28 +633,38 @@ pub fn binding_options() -> Vec<(String, String)> {
 /// user never has to type (which would drag in the Windows IME).
 pub fn macro_presets() -> Vec<(&'static str, Vec<&'static str>)> {
     vec![
-        ("Copy — Ctrl+C", vec!["key:ctrl+c"]),
-        ("Paste — Ctrl+V", vec!["key:ctrl+v"]),
-        ("Cut — Ctrl+X", vec!["key:ctrl+x"]),
-        ("Undo — Ctrl+Z", vec!["key:ctrl+z"]),
-        ("Redo — Ctrl+Y", vec!["key:ctrl+y"]),
-        ("Select all — Ctrl+A", vec!["key:ctrl+a"]),
-        ("Save — Ctrl+S", vec!["key:ctrl+s"]),
-        ("Find — Ctrl+F", vec!["key:ctrl+f"]),
+        ("复制 — Ctrl+C", vec!["key:ctrl+c"]),
+        ("粘贴 — Ctrl+V", vec!["key:ctrl+v"]),
+        ("剪切 — Ctrl+X", vec!["key:ctrl+x"]),
+        ("撤销 — Ctrl+Z", vec!["key:ctrl+z"]),
+        ("重做 — Ctrl+Y", vec!["key:ctrl+y"]),
+        ("全选 — Ctrl+A", vec!["key:ctrl+a"]),
+        ("保存 — Ctrl+S", vec!["key:ctrl+s"]),
+        ("查找 — Ctrl+F", vec!["key:ctrl+f"]),
         ("Alt+Tab", vec!["key:alt+tab"]),
         ("Alt+F4", vec!["key:alt+f4"]),
         (
-            "Task Manager — Ctrl+Shift+Esc",
+            "任务管理器 — Ctrl+Shift+Esc",
             vec!["key:ctrl+shift+escape"],
         ),
-        ("Enter", vec!["key:enter"]),
-        ("Escape", vec!["key:escape"]),
-        ("Volume up", vec!["cons:vol_up", "delay:30", "consup:vol_up"]),
+        ("回车", vec!["key:enter"]),
+        ("Esc", vec!["key:escape"]),
+        ("音量+", vec!["cons:vol_up", "delay:30", "consup:vol_up"]),
         (
-            "Volume down",
+            "音量−",
             vec!["cons:vol_down", "delay:30", "consup:vol_down"],
         ),
     ]
+}
+
+/// Chinese label for a stored 4-byte binding: the picker's table first,
+/// then the raw CLI spec as a fallback for encodings it does not cover.
+pub fn binding_label(raw: &[u8; 4]) -> String {
+    binding_options()
+        .into_iter()
+        .find(|(_, spec)| encode_button(spec).map(|enc| enc == *raw).unwrap_or(false))
+        .map(|(label, _)| label)
+        .unwrap_or_else(|| decode_button(raw))
 }
 
 /// Index of the option matching a live 4-byte binding, if any.

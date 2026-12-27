@@ -4,7 +4,9 @@
 本仓库是 `D:\tools\g304` Python 实现的 Rust 移植，CLI 语义与输出文本与 Python 版逐字一致
 （仅行尾为 LF，Python 版为 CRLF），两者共享同一份 `backup.json`。
 
-- 二进制名：`g304.exe`
+- 交付二进制：
+  - `G304mouse.exe`（合并版，主用）：**双击 = 中文 GUI；带参数 = CLI**（与 `g304.exe` 输出一致）
+  - `g304.exe`（CLI）/ `g304gui.exe`（GUI）：拆分版仍可构建，用于调试与回退
 - 协议真值文档：`D:\tools\g304\README.md`（扇区布局、死路清单、LED、宏格式等，本文不重复）
 
 ## 工作区结构
@@ -23,14 +25,19 @@ D:\rustp\g304-rs
     │       └── lib.rs
     └── g304ctl                 # CLI（bin 目标名 g304）
         └── src/main.rs
-    └── g304-gui                # GUI（bin 目标名 g304gui，gpui-kit 0.13）
+    └── g304-gui                # GUI 库（bin 目标名 g304gui，gpui-kit 0.13）
+        ├── src/lib.rs          # run_gui()：窗口引导（标题「G304 鼠标配置器」）
         ├── src/app.rs          # 根实体：连接状态、页签、工作线程事件循环
         ├── src/device.rs       # 工作线程：唯一持有 hidapi 句柄，收发 Cmd/Evt
         └── src/views.rs        # 7 个页签视图（只读快照 + 发送 Cmd）
+    └── g304mouse               # 合并二进制（bin 目标名 G304mouse）
+        └── src/main.rs         # 无参 → GUI；带参 → g304ctl::run_from_env()
 vendored/                       # gpui-pre / gpui-pre-macros 的最小补丁（见下文）
 ```
 
 `g304-core` 不依赖任何 UI/CLI crate，后续 gpui-kit GUI 可直接以 path 依赖复用。
+`g304ctl` / `g304-gui` 各自是「lib + 瘦 bin」：lib 暴露 `run_from_env()` / `run_gui()`，
+供合并二进制 `g304mouse` 同时复用 CLI 与 GUI。
 
 ## 构建与部署
 
@@ -39,30 +46,32 @@ cd D:\rustp\g304-rs
 cargo build --release
 cargo test
 
-# 部署（覆盖 D:\tools\g304\g304.exe）
-cp target/release/g304.exe D:/tools/g304/g304.exe
+# 部署（覆盖 D:\tools\g304\G304mouse.exe）
+cp target/release/G304mouse.exe D:/tools/g304/
 ```
 
 依赖：`hidapi = "2"`（与 Python `hid` 同是 hidapi C 库）、`clap`、`serde` / `serde_json`
 （启用 `preserve_order`，保证 backup.json 键序与 Python `json.dump` 字节一致）、`thiserror`。
 
-## GUI（`g304gui.exe`）
+## GUI（`G304mouse.exe` 中文界面）
 
-纯 Rust 图形界面，复用同一个 `g304-core`（无 Python、无 WebView），渲染层为 gpui-kit 0.13。
+合并后的 `G304mouse.exe` 无参数（双击）即进入图形界面；`G304mouse --gui` 也等价。
+纯 Rust，复用同一个 `g304-core`（无 Python、无 WebView），渲染层为 gpui-kit 0.13。
 
 ```bash
-cargo build -p g304-gui --release
-cp target/release/g304gui.exe D:/tools/g304/
+cargo build -p g304mouse --release
+cp target/release/G304mouse.exe D:/tools/g304/
 ```
 
-- 7 个页签：Status / DPI / Rate / Buttons / LED / Macro / Backup。
+- 界面已本地化为中文：7 个页签「状态 / DPI / 回报率 / 按键 / 指示灯 / 宏 / 备份」，
+  CLI 输出保持英文（与 `g304.exe` 逐字一致，不受本地化影响）。
 - 设备 I/O 全部在专用工作线程：hidapi 句柄非 `Send`，且无线首帧唤醒可达 ~1.2 s。
   UI 线程只渲染 `Snapshot`、向工作线程发送 `Cmd`，所以界面不会卡死。
 - 每条写命令后工作线程回传新快照，界面始终展示设备回读值而非本地猜测。
 - `backup.json` 与 CLI 同路径（可执行文件同目录）、同格式（键序一致），可双向互换。
 - 不提供自由文本输入（规避 Windows IME 风险）：宏通过预设下拉选择，
   语义与 CLI `macro set` 相同（覆盖扇区 2 并把所选按键指向偏移 0）。
-- 破坏性操作（Restore、Clear sector）需要二次点击确认。
+- 破坏性操作（恢复、清除扇区）需要二次点击确认。
 
 CLI 仍有而 GUI 暂无的命令：`raw`、`crc`、`measure`、`macro set` 的自定义步骤文本。
 
@@ -89,14 +98,24 @@ Rust 1.100.1 上仍未稳定的 API，且 `GpuiBorrow` 依赖 `DropGuard`。仓�
 
 ### GUI 验收方法
 
-1. 与 CLI 对比：`g304 info` / `dpi` / `rate` / `buttons` / `macro show` 的数值必须与 GUI 显示一致。
-2. 备份互通：GUI 点 Backup 后，`backup.json` 与 `g304 backup` 产物逐字节相同；
+1. 合并二进制与拆分 CLI 同命令对比（输出逐字一致，仅 `--help` 的 usage 行因 clap 使用
+   argv[0] 而显示各自程序名）：
+   ```
+   ./G304mouse.exe info > /tmp/mouse.txt 2>&1
+   ./g304.exe info      > /tmp/rs.txt 2>&1
+   diff /tmp/mouse.txt /tmp/rs.txt      # 期望无差异
+   ```
+2. 与 CLI 对比：`info` / `dpi` / `rate` / `buttons` / `macro show` 的数值必须与 GUI 显示一致。
+3. 备份互通：GUI 点「立即备份」后，`backup.json` 与 `g304 backup` 产物逐字节相同；
    CLI `restore` 能读 GUI 写的文件，反之亦然。
-3. 扇区真值：备份中扇区 0/1/2 必须与 `D:\tools\g304\backup.json` 逐字节一致。
-4. 写路径：改一次 DPI/回报率/按键/LED，回读确认；随后 `restore` 回到原状并再次校验。
+4. 扇区真值：备份中扇区 0/1/2 必须与 `D:\tools\g304\backup.json` 逐字节一致。
+5. 写路径：改一次 DPI/回报率/按键/LED，回读确认；随后 `restore` 回到原状并再次校验。
 
 
 ## 用法
+
+合并版 `G304mouse.exe` 带任何参数即进入 CLI（与 `g304.exe` 完全等价），下文的 `g304`
+换成 `G304mouse` 或 `g304.exe` 均可：
 
 ```text
 g304 info                          # 设备/固件/电量/模式/DPI/回报率/按键 一览
@@ -166,6 +185,10 @@ diff <(sed 's/\r$//' /tmp/backup.py.json) <(sed 's/\r$//' backup.json)
 
 ## 已知陷阱
 
+- **合并二进制的 CLI 输出**：`G304mouse.exe --help` 的 usage 行显示 argv[0]
+  （`G304mouse.exe`），与 `g304.exe` 只在程序名这一行不同；其余输出逐字一致。
+- **无参启动 = GUI**：`G304mouse.exe` 是 console 子系统；GUI 分支先调用
+  `FreeConsole()` 释放控制台窗口（双击不会残留黑窗口），CLI 分支保持控制台输出。
 - **切片越界**：`write_sector` 的 16 字节分块在末段必须截断
   （`end = (o + 16).min(len)`）。Python 的 `data[o:o+16]` 自动截断，Rust 的
   `&data[o..o+16]` 在 255 字节扇区最后一块（只剩 15 字节）会 panic。
@@ -179,14 +202,16 @@ diff <(sed 's/\r$//' /tmp/backup.py.json) <(sed 's/\r$//' backup.json)
   用 `DropdownButton` + 一个没有 `on_click` 的按钮时，点主体毫无反应。
 - **gpui 事件/布局**：`h_flex` / `v_flex` 不存在，用 `div().flex().flex_row()/flex_col()`；
   `AnyElement` 需用 `.into_any_element()`（`AnyElement::new` 是私有的）。
+- **GUI 中文化**：gpui 在 Windows 上走 DirectWrite，中文字形由系统字体回退提供，
+  无需自带 CJK 字体；所有用户可见文案已汉化，CLI 输出保持英文。
 
 ## 与 Python 版的关系
 
 | 文件 | 来源 | 定位 |
 |---|---|---|
-| `D:\tools\g304\g304.exe` | 本仓库 | 主用 |
-| `D:\tools\g304\g304gui.exe` | 本仓库 | 图形界面 |
+| `D:\tools\g304\G304mouse.exe` | 本仓库 | 主用（合并：双击 = 中文 GUI，带参 = CLI） |
+| `D:\tools\g304\g304.exe.bak` / `g304gui.exe.bak` | 本仓库 | 合并前的拆分版备份 |
 | `D:\tools\g304\g304ctl.exe` | Python / PyInstaller | 行为参考与回退 |
 
-两个可执行文件同目录，共用同一份 `backup.json`（exe 同目录），格式完全互通。
+可执行文件同目录，共用同一份 `backup.json`（exe 同目录），格式完全互通。
 协议细节、死路清单与逆向结论见 `D:\tools\g304\README.md`。

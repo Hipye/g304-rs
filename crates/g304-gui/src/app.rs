@@ -11,7 +11,7 @@ use crate::device::{self, binding_options, Cmd, Evt, Snapshot, Status};
 use crate::views;
 
 pub const TABS: [&str; 7] = [
-    "Status", "DPI", "Rate", "Buttons", "LED", "Macro", "Backup",
+    "状态", "DPI", "回报率", "按键", "指示灯", "宏", "备份",
 ];
 
 pub struct App {
@@ -48,7 +48,7 @@ impl App {
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(0)
                     .min(TABS.len() - 1),
-                log: vec!["demo mode: synthetic snapshot, no device I/O".into()],
+                log: vec!["演示模式：合成快照，无设备 I/O".into()],
                 error: None,
                 dpi_draft: [400, 800, 2000, 2300, 3200],
                 dpi_dirty: false,
@@ -133,9 +133,9 @@ impl App {
 
     fn header(&self, _cx: &mut Context<Self>) -> impl IntoElement {
         let (dot, text, color) = match &self.status {
-            Status::Connecting => ("●", "connecting…".to_string(), rgb(0xB45309)),
-            Status::Ready => ("●", "connected".to_string(), rgb(0x15803D)),
-            Status::Failed(_) => ("●", "not connected".to_string(), rgb(0xB91C1C)),
+            Status::Connecting => ("●", "连接中…".to_string(), rgb(0xB45309)),
+            Status::Ready => ("●", "已连接".to_string(), rgb(0x15803D)),
+            Status::Failed(_) => ("●", "未连接".to_string(), rgb(0xB91C1C)),
         };
         let battery = self
             .snap
@@ -164,7 +164,7 @@ impl App {
                 div()
                     .text_lg()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("G304 Configurator"),
+                    .child(crate::WINDOW_TITLE),
             )
             .child(
                 div()
@@ -181,14 +181,14 @@ impl App {
                 div()
                     .text_sm()
                     .text_color(rgb(0x6B7280))
-                    .child(format!("battery {battery}")),
+                    .child(format!("电量 {battery}")),
             )
             .child(div().text_sm().text_color(rgb(0x6B7280)).child(protocol))
             .child(if self.busy {
                 div()
                     .text_sm()
                     .text_color(rgb(0xB45309))
-                    .child("working…")
+                    .child("处理中…")
                     .into_any_element()
             } else {
                 div().into_any_element()
@@ -196,7 +196,7 @@ impl App {
             .child(div().flex_1())
             .child(
                 Button::new("refresh-btn")
-                    .label("Refresh")
+                    .label("刷新")
                     .outline()
                     .on_click(move |_, _, _| {
                         let _ = tx.send(Cmd::Refresh);
@@ -204,7 +204,7 @@ impl App {
             )
             .child(
                 Button::new("reconnect-btn")
-                    .label("Reconnect")
+                    .label("重连")
                     .outline()
                     .on_click({
                         let tx = self.cmd.clone();
@@ -248,7 +248,7 @@ impl App {
                 div()
                     .text_xs()
                     .text_color(rgb(0xB91C1C))
-                    .child(format!("error: {err}")),
+                    .child(format!("错误：{err}")),
             );
         }
         for line in recent {

@@ -1,0 +1,14 @@
+[package]
+name = "g304mouse"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "G304mouse — G304 configurator: GUI + CLI in one executable"
+
+[[bin]]
+name = "G304mouse"
+path = "src/main.rs"
+
+[dependencies]
+g304-gui = { path = "../g304-gui" }
+g304ctl = { path = "../g304ctl" }

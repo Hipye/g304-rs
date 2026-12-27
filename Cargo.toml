@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/g304-core", "crates/g304ctl", "crates/g304-gui"]
+members = ["crates/g304-core", "crates/g304ctl", "crates/g304-gui", "crates/g304mouse"]
 
 [workspace.package]
 version = "0.1.0"
